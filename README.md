@@ -1,6 +1,8 @@
 <div align="center">
 
-# 📱 短信强提醒 · RingSMS
+<img src="docs/logo.svg" width="92" height="92" alt="RingSMS Logo" />
+
+# 短信强提醒 · RingSMS
 
 **让关键短信再也漏不掉的现代 Android 智能提醒工具**
 
