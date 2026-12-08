@@ -23,6 +23,12 @@
 
 ---
 
+## 📸 界面预览
+
+[![薄荷奶油主题界面示意：从首页守护、违停短信识别到全屏响铃提醒](docs/screenshots/mint-preview.png)](docs/screenshots/mint-preview.png)
+
+首页基于实拍调整为「薄荷奶油」配色。识别结果与全屏提醒按界面源码绘制，使用内置违停示例。[查看首页实拍](docs/screenshots/home.png)
+
 ## ✨ 核心特性
 
 | 模块 | 能力亮点 |
@@ -65,7 +71,7 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
 
 > [!TIP]
-> 安装后可直接在首页右上角点击 **「试测」**，使用内置的违停或服务器告警示例短信，无需等待真实短信即可验证响铃、变量提取与远程推送全链路。
+> 在首页点开 **「违停贴单警告」**，展开 **「识别测试（不响铃）」**，点击 **「填入违停示例」** 即可查看匹配结果和提取内容。要试听铃声或验证所选远程渠道，请使用同页的 **「试响铃并发送测试提醒」**。
 
 ---
 
@@ -77,6 +83,9 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
    * 底部悬浮胶囊导航栏（`FloatingNavDock`）搭配充裕留白，呈现轻盈通透的现代软件质感。
 2. **亮度自适应色彩系统**
    * 通过 `ColorUtils.calculateLuminance` 自动判断梯度亮度：浅亮渐变自动切换深墨色文字，深/艳渐变自动搭配纯白文字，确保所有主题下都具备高对比度与可读性。
+
+   [![主题工坊配色示意图，同一张首页守护卡片分别采用薄荷奶油、兰花淡紫、赤陶陶土、冰川灰蓝、深流青靛和落日鎏金六款主题](docs/screenshots/theme-gallery.png)](docs/screenshots/theme-gallery.png)
+
 3. **面向普通人的交互设计**
    * 复杂正则表达式默认收纳进「高级识别规则」折叠区；「效果试测」直接用大白话展示会触发什么提醒，以及未命中的具体原因。
 
