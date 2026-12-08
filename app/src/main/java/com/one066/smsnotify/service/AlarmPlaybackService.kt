@@ -6,6 +6,8 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.AudioAttributes as PlatformAudioAttributes
+import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
@@ -14,6 +16,7 @@ import androidx.core.app.NotificationCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.one066.smsnotify.R
@@ -36,6 +39,7 @@ data class PlaybackState(
 class AlarmPlaybackService : Service() {
 
     private var player: ExoPlayer? = null
+    private var mediaPlayer: MediaPlayer? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -92,13 +96,29 @@ class AlarmPlaybackService : Service() {
         streamType: AudioStreamType
     ) {
         releasePlayer()
+        val logger = (applicationContext as? SmsNotifyApp)?.container?.diagnosticLogger
 
         val targetUri: Uri = if (audioUriStr.isNotBlank()) {
             Uri.parse(audioUriStr)
         } else {
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            resolveDefaultAlarmUri()
+        }
+
+        logger?.log("Audio", "准备播放 uri=$targetUri stream=$streamType loop=$loopAudio")
+
+        // Use platform MediaPlayer directly for system ringtone/settings URIs,
+        // and fallback to MediaPlayer if ExoPlayer fails on any custom URI.
+        if (audioUriStr.isBlank() || targetUri.authority == "settings") {
+            if (playWithMediaPlayer(targetUri, loopAudio, streamType, logger)) {
+                _playbackState.value = PlaybackState(
+                    isPlaying = true,
+                    ruleName = ruleName,
+                    sender = sender,
+                    body = body,
+                    audioTitle = audioTitle
+                )
+                return
+            }
         }
 
         val usage = when (streamType) {
@@ -120,6 +140,16 @@ class AlarmPlaybackService : Service() {
                         stopPlayback()
                     }
                 }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    logger?.log("Audio", "ExoPlayer 播放失败(${error.errorCodeName})，切换 MediaPlayer 兜底")
+                    player?.release()
+                    player = null
+                    val fallbackUri = resolveDefaultAlarmUri()
+                    if (!playWithMediaPlayer(targetUri, loopAudio, streamType, logger)) {
+                        playWithMediaPlayer(fallbackUri, loopAudio, streamType, logger)
+                    }
+                }
             })
             setMediaItem(MediaItem.fromUri(targetUri))
             prepare()
@@ -136,6 +166,61 @@ class AlarmPlaybackService : Service() {
         )
     }
 
+    private fun resolveDefaultAlarmUri(): Uri {
+        val candidates = listOf(
+            RingtoneManager.TYPE_ALARM,
+            RingtoneManager.TYPE_RINGTONE,
+            RingtoneManager.TYPE_NOTIFICATION
+        )
+        for (type in candidates) {
+            val actual = runCatching {
+                RingtoneManager.getActualDefaultRingtoneUri(this, type)
+            }.getOrNull()
+            if (actual != null) return actual
+        }
+        return RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+    }
+
+    private fun playWithMediaPlayer(
+        uri: Uri,
+        loopAudio: Boolean,
+        streamType: AudioStreamType,
+        logger: com.one066.smsnotify.data.local.AppDiagnosticLogger?
+    ): Boolean {
+        return runCatching {
+            val platformUsage = when (streamType) {
+                AudioStreamType.ALARM -> PlatformAudioAttributes.USAGE_ALARM
+                AudioStreamType.MEDIA -> PlatformAudioAttributes.USAGE_MEDIA
+            }
+            val mp = MediaPlayer().apply {
+                setAudioAttributes(
+                    PlatformAudioAttributes.Builder()
+                        .setUsage(platformUsage)
+                        .setContentType(PlatformAudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                setDataSource(this@AlarmPlaybackService, uri)
+                isLooping = loopAudio
+                setOnCompletionListener {
+                    if (!loopAudio) stopPlayback()
+                }
+                setOnErrorListener { _, what, extra ->
+                    logger?.log("Audio", "MediaPlayer 错误 what=$what extra=$extra")
+                    false
+                }
+                prepare()
+                start()
+            }
+            mediaPlayer = mp
+            true
+        }.getOrElse { err ->
+            logger?.log("Audio", "MediaPlayer 启动失败: ${err.message}")
+            false
+        }
+    }
+
     private fun stopPlayback() {
         releasePlayer()
         _playbackState.value = PlaybackState(isPlaying = false)
@@ -144,9 +229,16 @@ class AlarmPlaybackService : Service() {
     }
 
     private fun releasePlayer() {
-        player?.stop()
-        player?.release()
+        runCatching {
+            player?.stop()
+            player?.release()
+        }
         player = null
+        runCatching {
+            mediaPlayer?.stop()
+            mediaPlayer?.release()
+        }
+        mediaPlayer = null
     }
 
     override fun onDestroy() {
@@ -181,7 +273,7 @@ class AlarmPlaybackService : Service() {
 
         return NotificationCompat.Builder(this, SmsNotifyApp.CHANNEL_ALARM_ID)
             .setSmallIcon(R.drawable.ic_notification_music)
-            .setContentTitle("短信规则命中：$ruleName")
+            .setContentTitle("短信强提醒：$ruleName")
             .setContentText("$sender: $body")
             .setStyle(NotificationCompat.BigTextStyle().bigText("$sender\n$body"))
             .setPriority(NotificationCompat.PRIORITY_MAX)

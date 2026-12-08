@@ -64,6 +64,9 @@ interface SmsLogDao {
     @Insert
     suspend fun insert(log: SmsLogEntity): Long
 
+    @Query("DELETE FROM sms_logs WHERE isTest = 1")
+    suspend fun clearTestLogs()
+
     @Query("DELETE FROM sms_logs")
     suspend fun clearAll()
 }

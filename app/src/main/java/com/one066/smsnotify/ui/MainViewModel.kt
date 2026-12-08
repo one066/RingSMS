@@ -78,10 +78,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun saveRule(rule: SmsRule, onSaved: () -> Unit = {}) {
+    fun saveRule(rule: SmsRule, onSaved: (Long) -> Unit = {}) {
         viewModelScope.launch {
-            repository.saveRule(rule)
-            onSaved()
+            val savedId = repository.saveRule(rule)
+            onSaved(savedId)
         }
     }
 
@@ -115,6 +115,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val result = remoteSender.sendTest(config)
             onResult(result)
+        }
+    }
+
+    fun clearTestLogs() {
+        viewModelScope.launch {
+            repository.clearTestLogs()
         }
     }
 
@@ -153,10 +159,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             val audioRes = localAudioHandler.dispatch(sms, syntheticMatch, rule)
             val remoteRes = remoteSender.dispatch(sms, syntheticMatch, rule)
-            val summary = listOf(audioRes, remoteRes)
+            val activeResults = listOf(audioRes, remoteRes)
                 .filter { it.detail != "未开启响铃" && it.detail != "未绑定远程渠道" }
+            val summary = activeResults
                 .joinToString("；") { "${it.channelName}：${it.detail}" }
                 .ifBlank { "请先开启本地响铃或绑定至少一个远程渠道" }
+
+            if (activeResults.isNotEmpty()) {
+                repository.addLog(
+                    SmsLog(
+                        ruleId = rule.id,
+                        ruleName = rule.name.ifBlank { "未命名规则" },
+                        sender = sms.sender,
+                        body = sms.body,
+                        matchedGroups = effectiveGroups.joinToString(" | "),
+                        actionSummary = summary,
+                        success = activeResults.all { it.success },
+                        isTest = true
+                    )
+                )
+            }
             onResult(summary)
         }
     }

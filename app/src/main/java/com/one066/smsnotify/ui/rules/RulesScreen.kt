@@ -1,6 +1,8 @@
 package com.one066.smsnotify.ui.rules
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -28,10 +30,8 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -42,6 +42,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,11 +57,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.one066.smsnotify.domain.model.AudioStreamType
 import com.one066.smsnotify.domain.model.SmsRule
 import com.one066.smsnotify.service.PlaybackState
 import com.one066.smsnotify.ui.components.BreathingSonarOrb
+import com.one066.smsnotify.ui.components.EqualizerBarsIcon
 import com.one066.smsnotify.ui.components.GlassDepthCard
+import com.one066.smsnotify.ui.components.SectionHeader
 import com.one066.smsnotify.ui.components.StatusPill
 import com.one066.smsnotify.ui.theme.LocalAppThemePreset
 import java.text.SimpleDateFormat
@@ -154,30 +156,23 @@ fun RulesScreen(
                 }
             } else {
                 item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "监听规则",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "${rules.count { it.enabled }} / ${rules.size} 已启用",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    SectionHeader(
+                        title = "监听规则",
+                        trailing = {
+                            Text(
+                                text = "${rules.count { it.enabled }} / ${rules.size} 已启用",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    )
                 }
                 items(rules, key = { it.id }) { rule ->
                     RuleCard(
                         rule = rule,
                         onToggle = { enabled -> onToggleRule(rule.id, enabled) },
-                        onClick = { onEditRule(rule.id) }
+                        onClick = { onEditRule(rule.id) },
+                        modifier = Modifier.animateItem()
                     )
                 }
             }
@@ -196,23 +191,18 @@ private fun AuroraGuardianHeroCard(
 ) {
     val preset = LocalAppThemePreset.current
     val shape = MaterialTheme.shapes.extraLarge
-    val gradientBrush = if (isEnabled && hasAllPermissions) {
-        Brush.linearGradient(
-            colors = listOf(
-                preset.startColor,
-                preset.endColor
-            )
-        )
-    } else {
-        Brush.linearGradient(
-            colors = listOf(
-                MaterialTheme.colorScheme.surfaceContainerHigh,
-                MaterialTheme.colorScheme.surfaceContainer
-            )
-        )
-    }
-
     val activeState = isEnabled && hasAllPermissions
+    val startCol by animateColorAsState(
+        targetValue = if (activeState) preset.startColor else MaterialTheme.colorScheme.surfaceContainerHigh,
+        animationSpec = tween(400),
+        label = "heroStart"
+    )
+    val endCol by animateColorAsState(
+        targetValue = if (activeState) preset.endColor else MaterialTheme.colorScheme.surfaceContainer,
+        animationSpec = tween(400),
+        label = "heroEnd"
+    )
+    val gradientBrush = Brush.linearGradient(colors = listOf(startCol, endCol))
     val heroInk = if (preset.isLightGradient) Color(0xFF0F172A) else Color.White
     val heroPillBg = if (preset.isLightGradient) Color(0xFF0F172A).copy(alpha = 0.12f) else Color.White.copy(alpha = 0.18f)
     val titleColor = if (activeState) heroInk else MaterialTheme.colorScheme.onSurface
@@ -375,10 +365,8 @@ private fun NowPlayingCard(
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = Icons.Rounded.GraphicEq,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onErrorContainer,
+            EqualizerBarsIcon(
+                color = MaterialTheme.colorScheme.onErrorContainer,
                 modifier = Modifier.size(28.dp)
             )
             Spacer(Modifier.width(12.dp))
@@ -417,7 +405,8 @@ private fun NowPlayingCard(
 private fun RuleCard(
     rule: SmsRule,
     onToggle: (Boolean) -> Unit,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val preset = LocalAppThemePreset.current
     val timeFormatter = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
@@ -436,7 +425,7 @@ private fun RuleCard(
         glowColor = if (rule.enabled) preset.endColor else MaterialTheme.colorScheme.outline,
         elevation = if (rule.enabled) 10.dp else 4.dp,
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier
@@ -473,12 +462,6 @@ private fun RuleCard(
                                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                 icon = Icons.Rounded.MusicNote
                             )
-                            StatusPill(
-                                text = if (rule.audioStreamType == AudioStreamType.ALARM) "闹钟通道" else "媒体通道",
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                icon = Icons.Rounded.VolumeUp
-                            )
                         }
                         if (rule.channelIds.isNotEmpty()) {
                             StatusPill(
@@ -486,19 +469,6 @@ private fun RuleCard(
                                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                 icon = Icons.Rounded.Hub
-                            )
-                        }
-                        if (rule.cooldownSeconds > 0) {
-                            val cooldownLabel = if (rule.cooldownSeconds >= 60 && rule.cooldownSeconds % 60 == 0) {
-                                "${rule.cooldownSeconds / 60}分钟内不重复响"
-                            } else {
-                                "${rule.cooldownSeconds}秒内不重复响"
-                            }
-                            StatusPill(
-                                text = cooldownLabel,
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                icon = Icons.Rounded.Schedule
                             )
                         }
                     }

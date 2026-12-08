@@ -9,12 +9,20 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Rule
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.outlined.AccessTime
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material.icons.rounded.AccessTimeFilled
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -33,6 +41,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.one066.smsnotify.ui.MainViewModel
+import com.one066.smsnotify.ui.components.DockIconType
 import com.one066.smsnotify.ui.components.DockItem
 import com.one066.smsnotify.ui.components.FloatingNavDock
 import com.one066.smsnotify.ui.editor.RuleEditorScreen
@@ -108,17 +117,54 @@ private fun SmsNotifyRoot(viewModel: MainViewModel) {
     val currentRoute = navBackStackEntry?.destination?.route
     val dockItems = remember {
         listOf(
-            DockItem(Routes.RULES, "规则", Icons.AutoMirrored.Rounded.Rule),
-            DockItem(Routes.LOGS, "记录", Icons.Rounded.History),
-            DockItem(Routes.SETTINGS, "渠道", Icons.Rounded.Tune)
+            DockItem(
+                route = Routes.RULES,
+                label = "规则",
+                iconType = DockIconType.BELL_WAVE
+            ),
+            DockItem(
+                route = Routes.LOGS,
+                label = "记录",
+                iconType = DockIconType.PULSE_LOG
+            ),
+            DockItem(
+                route = Routes.SETTINGS,
+                label = "设置",
+                iconType = DockIconType.SETTINGS_SLIDERS
+            )
         )
     }
     val showDock = dockItems.any { it.route == currentRoute }
+
+    fun tabOrder(route: String?): Int = when (route) {
+        Routes.RULES -> 0
+        Routes.LOGS -> 1
+        Routes.SETTINGS -> 2
+        else -> 3
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         NavHost(
             navController = navController,
             startDestination = Routes.RULES,
+            enterTransition = {
+                val from = tabOrder(initialState.destination.route)
+                val to = tabOrder(targetState.destination.route)
+                val dir = if (to >= from) 1 else -1
+                slideInHorizontally(tween(240)) { it / 6 * dir } + fadeIn(tween(220))
+            },
+            exitTransition = {
+                val from = tabOrder(initialState.destination.route)
+                val to = tabOrder(targetState.destination.route)
+                val dir = if (to >= from) -1 else 1
+                slideOutHorizontally(tween(240)) { it / 8 * dir } + fadeOut(tween(180))
+            },
+            popEnterTransition = {
+                slideInHorizontally(tween(240)) { -it / 6 } + fadeIn(tween(220))
+            },
+            popExitTransition = {
+                slideOutHorizontally(tween(240)) { it / 6 } + fadeOut(tween(180))
+            },
             modifier = Modifier.fillMaxSize()
         ) {
             composable(Routes.RULES) {
@@ -141,7 +187,8 @@ private fun SmsNotifyRoot(viewModel: MainViewModel) {
             composable(Routes.LOGS) {
                 LogsScreen(
                     logs = logs,
-                    onClearLogs = viewModel::clearLogs
+                    onClearTestLogs = viewModel::clearTestLogs,
+                    onClearAllLogs = viewModel::clearLogs
                 )
             }
 
@@ -177,11 +224,17 @@ private fun SmsNotifyRoot(viewModel: MainViewModel) {
                             navController.popBackStack()
                         }
                     },
+                    onAutoSave = { rule, onSavedId ->
+                        viewModel.saveRule(rule, onSavedId)
+                    },
                     onDelete = { rule ->
                         viewModel.deleteRule(rule)
                         navController.popBackStack()
                     },
                     onTriggerTest = viewModel::testDraftRule,
+                    onNavigateToChannels = {
+                        navController.navigate(Routes.SETTINGS)
+                    },
                     onBack = { navController.popBackStack() }
                 )
             }

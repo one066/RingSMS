@@ -20,7 +20,7 @@ data class NotificationChannelConfig(
     val webhookUrl: String = "",
     val secretOrToken: String = "",
     val targetUid: String = "",
-    val messageTemplate: String = "【短信提醒】规则：{{rule}}\n发件人：{{sender}}\n内容：{{body}}\n时间：{{time}}",
+    val messageTemplate: String = "【短信提醒】规则：{{rule}}\n发件人：{{sender}}\n内容：{{alert}}\n时间：{{time}}",
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -62,5 +62,6 @@ data class SmsLog(
     val matchedGroups: String = "",
     val actionSummary: String,
     val success: Boolean = true,
+    val isTest: Boolean = false,
     val timestamp: Long = System.currentTimeMillis()
 )

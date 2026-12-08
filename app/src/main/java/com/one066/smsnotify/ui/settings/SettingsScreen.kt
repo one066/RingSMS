@@ -18,10 +18,11 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -77,6 +78,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -87,6 +89,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -97,6 +100,7 @@ import com.one066.smsnotify.domain.channel.ChannelDispatchResult
 import com.one066.smsnotify.domain.model.ChannelType
 import com.one066.smsnotify.domain.model.NotificationChannelConfig
 import com.one066.smsnotify.ui.components.GlassDepthCard
+import com.one066.smsnotify.ui.components.SectionHeader
 import com.one066.smsnotify.ui.components.StatusPill
 import com.one066.smsnotify.ui.theme.AppThemePreset
 import com.one066.smsnotify.ui.theme.LocalAppThemePreset
@@ -142,38 +146,54 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column {
-                        Text(
-                            text = "渠道与设置",
-                            style = MaterialTheme.typography.headlineSmall.copy(
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
+                Column {
+                    Text(
+                        text = "设置",
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.ExtraBold
                         )
-                        Text(
-                            text = "钉钉 · 微信 · Webhook 与系统权限",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    FilledTonalButton(
-                        onClick = {
-                            editingChannel = NotificationChannelConfig(
-                                name = "钉钉通知",
-                                type = ChannelType.DINGTALK
-                            )
-                        }
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("添加渠道")
-                    }
+                    )
+                    Text(
+                        text = "外观主题 · 通知渠道 · 权限与日志",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
+            }
+
+            item {
+                SectionHeader(title = "外观与主题")
+            }
+
+            item {
+                ThemePickerCard(
+                    selectedTheme = selectedTheme,
+                    onOpenGallery = { showThemeGallery = true }
+                )
+            }
+
+            item {
+                Spacer(Modifier.height(4.dp))
+                SectionHeader(
+                    title = "远程通知渠道",
+                    subtitle = if (channels.isEmpty()) null else "已配置 ${channels.size} 个渠道",
+                    trailing = {
+                        FilledTonalButton(
+                            onClick = {
+                                editingChannel = NotificationChannelConfig(
+                                    name = "钉钉通知",
+                                    type = ChannelType.DINGTALK
+                                )
+                            },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("添加", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                )
             }
 
             if (channels.isEmpty()) {
@@ -183,7 +203,7 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
-                            modifier = Modifier.padding(22.dp),
+                            modifier = Modifier.padding(20.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -200,7 +220,7 @@ fun SettingsScreen(
                                 )
                             }
                             Text(
-                                text = "支持钉钉群机器人（含 HmacSHA256 加签）、企业微信机器人、WxPusher 个人微信推送及自定义 Webhook。添加后可在规则编辑器中勾选绑定。",
+                                text = "支持钉钉群机器人（含 HmacSHA256 加签）、企业微信机器人、WxPusher 个人微信推送及自定义 Webhook。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -222,34 +242,15 @@ fun SettingsScreen(
                                     )
                                 }
                             }
-                        }
+                        },
+                        modifier = Modifier.animateItem()
                     )
                 }
             }
 
             item {
                 Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "主题配色",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            item {
-                ThemePickerCard(
-                    selectedTheme = selectedTheme,
-                    onOpenGallery = { showThemeGallery = true }
-                )
-            }
-
-            item {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "权限与后台保活",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
+                SectionHeader(title = "权限与后台保活")
             }
 
             item {
@@ -288,11 +289,7 @@ fun SettingsScreen(
 
             item {
                 Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "运行日志（已自动脱敏）",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
+                SectionHeader(title = "排障诊断日志")
             }
 
             item {
@@ -328,21 +325,23 @@ fun SettingsScreen(
     }
 
     editingChannel?.let { initial ->
-        ChannelEditorSheet(
-            initial = initial,
-            onDismiss = { editingChannel = null },
-            onSave = { updated ->
-                onSaveChannel(updated)
-                editingChannel = null
-            },
-            onDelete = if (initial.id > 0) {
-                {
-                    onDeleteChannel(initial)
+        key(initial.id, initial.type) {
+            ChannelEditorSheet(
+                initial = initial,
+                onDismiss = { editingChannel = null },
+                onSave = { updated ->
+                    onSaveChannel(updated)
                     editingChannel = null
-                }
-            } else null,
-            onTest = onTestChannel
-        )
+                },
+                onDelete = if (initial.id > 0) {
+                    {
+                        onDeleteChannel(initial)
+                        editingChannel = null
+                    }
+                } else null,
+                onTest = onTestChannel
+            )
+        }
     }
 
     if (showThemeGallery) {
@@ -399,13 +398,14 @@ private fun ChannelCard(
     channel: NotificationChannelConfig,
     onClick: () -> Unit,
     onToggle: (Boolean) -> Unit,
-    onTest: () -> Unit
+    onTest: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     GlassDepthCard(
         glowColor = if (channel.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
         elevation = if (channel.enabled) 10.dp else 4.dp,
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
@@ -458,7 +458,6 @@ private fun ChannelEditorSheet(
     var webhookUrl by remember { mutableStateOf(initial.webhookUrl) }
     var secretOrToken by remember { mutableStateOf(initial.secretOrToken) }
     var targetUid by remember { mutableStateOf(initial.targetUid) }
-    var messageTemplate by remember { mutableStateOf(initial.messageTemplate) }
 
     var isTesting by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<ChannelDispatchResult?>(null) }
@@ -468,24 +467,22 @@ private fun ChannelEditorSheet(
         type = type,
         webhookUrl = webhookUrl,
         secretOrToken = secretOrToken,
-        targetUid = targetUid,
-        messageTemplate = messageTemplate
+        targetUid = targetUid
     )
 
+    val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.85f).dp
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
         containerColor = MaterialTheme.colorScheme.background,
-        dragHandle = { BottomSheetDefaults.DragHandle() },
-        modifier = Modifier
-            .statusBarsPadding()
-            .padding(top = 20.dp)
-            .fillMaxHeight(0.86f)
+        contentWindowInsets = { WindowInsets(0) },
+        dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(max = maxSheetHeight)
                 .navigationBarsPadding()
                 .imePadding()
         ) {
@@ -638,67 +635,6 @@ private fun ChannelEditorSheet(
                                 )
                             }
                             ChannelType.WECOM -> Unit
-                        }
-                    }
-                }
-
-                // Template & quick variable chips
-                GlassDepthCard(
-                    elevation = 6.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = "消息模板",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        OutlinedTextField(
-                            value = messageTemplate,
-                            onValueChange = { messageTemplate = it },
-                            minLines = 3,
-                            textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Text(
-                            text = "点击插入变量：",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            listOf(
-                                "{{alert}}" to "整理后的提醒内容",
-                                "{{rule}}" to "规则名称",
-                                "{{sender}}" to "发信号码",
-                                "{{body}}" to "短信原文",
-                                "{{time}}" to "触发时间"
-                            ).forEach { (token, label) ->
-                                Surface(
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    shape = CircleShape,
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .clickable {
-                                            messageTemplate = if (messageTemplate.isBlank()) token
-                                            else "$messageTemplate $token"
-                                        }
-                                ) {
-                                    Text(
-                                        text = "+ $label",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                    )
-                                }
-                            }
                         }
                     }
                 }
@@ -933,20 +869,19 @@ private fun ThemeGallerySheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
+    val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.85f).dp
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
         containerColor = MaterialTheme.colorScheme.background,
-        dragHandle = { BottomSheetDefaults.DragHandle() },
-        modifier = Modifier
-            .statusBarsPadding()
-            .padding(top = 20.dp)
-            .fillMaxHeight(0.86f)
+        contentWindowInsets = { WindowInsets(0) },
+        dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .heightIn(max = maxSheetHeight)
                 .navigationBarsPadding()
         ) {
             Row(
@@ -978,7 +913,9 @@ private fun ThemeGallerySheet(
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
             ) {
                 items(AppThemePreset.entries) { preset ->
                     val isSelected = preset == selectedTheme

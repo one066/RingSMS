@@ -69,6 +69,10 @@ class SmsRepository(
     suspend fun addLog(log: SmsLog): Long =
         logDao.insert(SmsLogEntity.fromDomain(log))
 
+    suspend fun clearTestLogs() {
+        logDao.clearTestLogs()
+    }
+
     suspend fun clearLogs() {
         logDao.clearAll()
     }

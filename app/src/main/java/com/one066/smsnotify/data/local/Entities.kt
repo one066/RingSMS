@@ -133,6 +133,7 @@ data class SmsLogEntity(
     val matchedGroups: String,
     val actionSummary: String,
     val success: Boolean,
+    val isTest: Boolean = false,
     val timestamp: Long
 ) {
     fun toDomain() = SmsLog(
@@ -144,6 +145,7 @@ data class SmsLogEntity(
         matchedGroups = matchedGroups,
         actionSummary = actionSummary,
         success = success,
+        isTest = isTest,
         timestamp = timestamp
     )
 
@@ -157,6 +159,7 @@ data class SmsLogEntity(
             matchedGroups = log.matchedGroups,
             actionSummary = log.actionSummary,
             success = log.success,
+            isTest = log.isTest,
             timestamp = log.timestamp
         )
     }

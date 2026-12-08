@@ -114,15 +114,11 @@ class RemoteChannelSender(
             ""
         }
         runCatching {
-            val renderedText = TemplateRenderer.render(
-                template = channel.messageTemplate,
-                ruleName = ruleName,
-                sms = sms,
-                groups = match.captureGroups,
-                variableNames = rule.variableNames,
-                alertText = alertText,
-                escapeForJson = false
-            )
+            val contentText = if (alertText.isNotBlank()) {
+                "【$ruleName】\n$alertText"
+            } else {
+                "【$ruleName】来自 ${sms.sender}\n${sms.body}"
+            }
 
             val (targetUrl, payloadJson) = when (channel.type) {
                 ChannelType.DINGTALK -> {
@@ -130,7 +126,7 @@ class RemoteChannelSender(
                     val body = buildJsonObject {
                         put("msgtype", "text")
                         put("text", buildJsonObject {
-                            put("content", renderedText)
+                            put("content", contentText)
                         })
                     }.toString()
                     url to body
@@ -140,7 +136,7 @@ class RemoteChannelSender(
                     val body = buildJsonObject {
                         put("msgtype", "text")
                         put("text", buildJsonObject {
-                            put("content", renderedText)
+                            put("content", contentText)
                         })
                     }.toString()
                     channel.webhookUrl.trim() to body
@@ -155,7 +151,7 @@ class RemoteChannelSender(
                         .filter { it.isNotBlank() }
                     val body = buildJsonObject {
                         put("appToken", channel.secretOrToken.trim())
-                        put("content", renderedText)
+                        put("content", contentText)
                         put("summary", "[$ruleName] ${sms.sender}")
                         put("contentType", 1)
                         put("uids", JsonArray(uids.map { JsonPrimitive(it) }))
@@ -164,28 +160,23 @@ class RemoteChannelSender(
                 }
 
                 ChannelType.WEBHOOK -> {
-                    val trimmedTemplate = channel.messageTemplate.trim()
-                    val body = if (trimmedTemplate.startsWith("{")) {
-                        TemplateRenderer.render(
-                            template = trimmedTemplate,
-                            ruleName = ruleName,
-                            sms = sms,
-                            groups = match.captureGroups,
-                            variableNames = rule.variableNames,
-                            alertText = alertText,
-                            escapeForJson = true
-                        )
-                    } else {
-                        buildJsonObject {
-                            put("rule", ruleName)
-                            put("sender", sms.sender)
-                            put("body", sms.body)
-                            put("alert", alertText.ifBlank { sms.body })
-                            put("time", TemplateRenderer.formatTime(sms.timestamp))
-                            put("message", renderedText)
-                            put("groups", JsonArray(match.captureGroups.map { JsonPrimitive(it) }))
-                        }.toString()
+                    val variablesObj = buildJsonObject {
+                        match.captureGroups.forEachIndexed { index, value ->
+                            val key = rule.variableNames.getOrNull(index)
+                                ?.takeIf { it.isNotBlank() }
+                                ?: "var${index + 1}"
+                            put(key, value)
+                        }
                     }
+                    val body = buildJsonObject {
+                        put("rule", ruleName)
+                        put("sender", sms.sender)
+                        put("alert", alertText.ifBlank { sms.body })
+                        if (variablesObj.isNotEmpty()) {
+                            put("variables", variablesObj)
+                        }
+                        put("time", TemplateRenderer.formatTime(sms.timestamp))
+                    }.toString()
                     channel.webhookUrl.trim() to body
                 }
             }
