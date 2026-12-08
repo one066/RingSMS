@@ -26,15 +26,20 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.one066.smsnotify.SmsNotifyApp
 import com.one066.smsnotify.service.AlarmPlaybackService
 import com.one066.smsnotify.ui.components.BreathingSonarOrb
 import com.one066.smsnotify.ui.components.GlassDepthCard
+import com.one066.smsnotify.ui.theme.AppThemePreset
 import com.one066.smsnotify.ui.theme.AuroraPalette
 import com.one066.smsnotify.ui.theme.SmsNotifyTheme
 
@@ -54,9 +59,17 @@ class AlarmActivity : ComponentActivity() {
         val sender = if (shouldMask) "" else rawSender
         val body = if (shouldMask) "已开启锁屏隐私保护，请解锁后在「记录」中查看短信详情" else rawBody
 
+        val settingsStore = (application as? SmsNotifyApp)?.container?.settingsStore
+
         setContent {
-            SmsNotifyTheme(darkTheme = true) {
+            val selectedTheme by (settingsStore?.selectedTheme?.collectAsStateWithLifecycle(
+                initialValue = AppThemePreset.FRESH
+            ) ?: androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(AppThemePreset.FRESH)
+            })
+            SmsNotifyTheme(preset = selectedTheme, darkTheme = true) {
                 AlarmFullScreenContent(
+                    preset = selectedTheme,
                     ruleName = ruleName,
                     sender = sender,
                     body = body,
@@ -87,18 +100,22 @@ class AlarmActivity : ComponentActivity() {
 
 @Composable
 private fun AlarmFullScreenContent(
+    preset: AppThemePreset,
     ruleName: String,
     sender: String,
     body: String,
     onStop: () -> Unit
 ) {
+    val nightBase = Color(0xFF0A0D12)
     val bgBrush = Brush.verticalGradient(
         colors = listOf(
-            Color(0xFF0A110B),
-            Color(0xFF1A3A0D),
-            Color(0xFF285C12)
+            nightBase,
+            lerp(nightBase, preset.containerDark, 0.72f),
+            lerp(nightBase, preset.endColor, 0.36f)
         )
     )
+    val accentColor = preset.primaryDark
+    val cardColor = lerp(Color(0xFF11161D), preset.containerDark, 0.32f).copy(alpha = 0.92f)
 
     Column(
         modifier = Modifier
@@ -115,7 +132,7 @@ private fun AlarmFullScreenContent(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             BreathingSonarOrb(
                 active = true,
-                color = AuroraPalette.MintGlow,
+                color = accentColor,
                 modifier = Modifier.size(132.dp)
             )
             Spacer(Modifier.height(24.dp))
@@ -130,14 +147,14 @@ private fun AlarmFullScreenContent(
                 Text(
                     text = "来自 $sender",
                     style = MaterialTheme.typography.titleMedium,
-                    color = AuroraPalette.LimeStart
+                    color = accentColor
                 )
             }
         }
 
         GlassDepthCard(
-            containerColor = Color(0xFF121C13).copy(alpha = 0.90f),
-            glowColor = AuroraPalette.LimeStart,
+            containerColor = cardColor,
+            glowColor = accentColor,
             elevation = 16.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
