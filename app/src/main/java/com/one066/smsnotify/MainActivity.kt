@@ -1,9 +1,12 @@
 package com.one066.smsnotify
 
 import android.Manifest
+import android.content.ComponentCallbacks2
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -58,6 +61,14 @@ import com.one066.smsnotify.ui.settings.SettingsScreen
 import com.one066.smsnotify.ui.theme.SmsNotifyTheme
 
 class MainActivity : ComponentActivity() {
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var isInForeground = false
+    private val releaseUiRunnable = Runnable {
+        if (!isInForeground && !isFinishing && !isDestroyed) {
+            finish()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -68,6 +79,38 @@ class MainActivity : ComponentActivity() {
                 SmsNotifyRoot(viewModel = viewModel)
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        isInForeground = true
+        mainHandler.removeCallbacks(releaseUiRunnable)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        isInForeground = false
+        if (!isChangingConfigurations && !isFinishing) {
+            mainHandler.removeCallbacks(releaseUiRunnable)
+            mainHandler.postDelayed(releaseUiRunnable, BACKGROUND_UI_RELEASE_DELAY_MS)
+        }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (!isInForeground && level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND && !isFinishing && !isDestroyed) {
+            mainHandler.removeCallbacks(releaseUiRunnable)
+            finish()
+        }
+    }
+
+    override fun onDestroy() {
+        mainHandler.removeCallbacks(releaseUiRunnable)
+        super.onDestroy()
+    }
+
+    private companion object {
+        const val BACKGROUND_UI_RELEASE_DELAY_MS = 60_000L
     }
 }
 

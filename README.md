@@ -63,12 +63,34 @@ flowchart LR
 * **Android SDK**：`compileSdk = 35`、`minSdk = 26`（Android 8.0+）
 
 ### 编译与安装
-在项目根目录 `local.properties` 中配置你的 `sdk.dir` 后执行：
 
+在项目根目录 `local.properties` 中配置你的 `sdk.dir` 后：
+
+#### 1. 调试版（Debug）
 ```powershell
 .\gradlew.bat assembleDebug
 adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
+
+#### 2. 正式版（Release，约 2.2 MB，已开启 R8 混淆与资源裁剪）
+如需构建可直接安装的签名正式版，先在项目根目录生成本地签名证书并创建 `keystore.properties`（均已加入 `.gitignore`，不会提交到 Git）：
+
+```properties
+storeFile=../ringsms-release.jks
+storePassword=你的密码
+keyAlias=ringsms
+keyPassword=你的密码
+```
+
+然后执行编译与安装：
+
+```powershell
+.\gradlew.bat assembleRelease
+adb install -r app\build\outputs\apk\release\app-release.apk
+```
+
+> [!NOTE]
+> 若手机上此前安装过 Debug 版，切换安装 Release 版前需先卸载旧版（`adb uninstall com.one066.smsnotify`），避免签名不一致导致覆盖安装失败。
 
 > [!TIP]
 > 在首页点开 **「违停贴单警告」**，展开 **「识别测试（不响铃）」**，点击 **「填入违停示例」** 即可查看匹配结果和提取内容。要试听铃声或验证所选远程渠道，请使用同页的 **「试响铃并发送测试提醒」**。
@@ -123,6 +145,7 @@ app/src/main/java/com/one066/smsnotify/
 │   └── model/           # SmsRule, NotificationChannelConfig, SmsLog, IncomingSms
 ├── service/
 │   ├── SmsBroadcastReceiver.kt      # SMS_RECEIVED 广播监听与长短信合并
+│   ├── BootCompletedReceiver.kt     # 开机/更新自启唤醒广播接收器
 │   ├── AlarmPlaybackService.kt      # 前台服务 + ExoPlayer 音乐/闹钟播放
 │   ├── LocalAudioChannelHandler.kt  # 本地响铃分发器
 │   ├── RemoteChannelSender.kt       # 钉钉 / 企业微信 / WxPusher / Webhook 发送器
