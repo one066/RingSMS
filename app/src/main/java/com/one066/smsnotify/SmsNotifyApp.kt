@@ -25,7 +25,7 @@ class AppContainer(context: Context) {
     val repository = SmsRepository(database.ruleDao(), database.channelDao(), database.logDao())
     val settingsStore = SettingsStore(context)
     val remoteChannelSender = RemoteChannelSender(repository, diagnosticLogger)
-    val localAudioHandler = LocalAudioChannelHandler(context, diagnosticLogger)
+    val localAudioHandler = LocalAudioChannelHandler(context, settingsStore, diagnosticLogger)
     val actionDispatcher = ActionDispatcher(
         repository = repository,
         settingsStore = settingsStore,

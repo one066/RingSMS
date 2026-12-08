@@ -60,8 +60,9 @@ class AlarmPlaybackService : Service() {
                     ?: AudioStreamType.ALARM.name
                 val streamType = runCatching { AudioStreamType.valueOf(streamTypeName) }
                     .getOrDefault(AudioStreamType.ALARM)
+                val hideOnLockScreen = intent.getBooleanExtra(EXTRA_HIDE_LOCK_DETAILS, true)
 
-                val notification = buildNotification(ruleName, sender, body)
+                val notification = buildNotification(ruleName, sender, body, hideOnLockScreen)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     startForeground(
                         NOTIFICATION_ID,
@@ -247,7 +248,12 @@ class AlarmPlaybackService : Service() {
         super.onDestroy()
     }
 
-    private fun buildNotification(ruleName: String, sender: String, body: String): Notification {
+    private fun buildNotification(
+        ruleName: String,
+        sender: String,
+        body: String,
+        hideOnLockScreen: Boolean
+    ): Notification {
         val stopIntent = Intent(this, AlarmPlaybackService::class.java).apply {
             action = ACTION_STOP
         }
@@ -263,6 +269,7 @@ class AlarmPlaybackService : Service() {
             putExtra(EXTRA_RULE_NAME, ruleName)
             putExtra(EXTRA_SENDER, sender)
             putExtra(EXTRA_BODY, body)
+            putExtra(EXTRA_HIDE_LOCK_DETAILS, hideOnLockScreen)
         }
         val fullScreenPendingIntent = PendingIntent.getActivity(
             this,
@@ -271,7 +278,7 @@ class AlarmPlaybackService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        return NotificationCompat.Builder(this, SmsNotifyApp.CHANNEL_ALARM_ID)
+        val builder = NotificationCompat.Builder(this, SmsNotifyApp.CHANNEL_ALARM_ID)
             .setSmallIcon(R.drawable.ic_notification_music)
             .setContentTitle("短信强提醒：$ruleName")
             .setContentText("$sender: $body")
@@ -286,7 +293,28 @@ class AlarmPlaybackService : Service() {
                 "停止响铃",
                 stopPendingIntent
             )
-            .build()
+
+        if (hideOnLockScreen) {
+            val publicNotification = NotificationCompat.Builder(this, SmsNotifyApp.CHANNEL_ALARM_ID)
+                .setSmallIcon(R.drawable.ic_notification_music)
+                .setContentTitle("短信强提醒：$ruleName")
+                .setContentText("收到匹配短信，解锁后查看详情")
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setOngoing(true)
+                .addAction(
+                    R.drawable.ic_notification_music,
+                    "停止响铃",
+                    stopPendingIntent
+                )
+                .build()
+            builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(publicNotification)
+        } else {
+            builder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        }
+
+        return builder.build()
     }
 
     companion object {
@@ -301,6 +329,7 @@ class AlarmPlaybackService : Service() {
         const val EXTRA_AUDIO_TITLE = "extra_audio_title"
         const val EXTRA_LOOP_AUDIO = "extra_loop_audio"
         const val EXTRA_STREAM_TYPE = "extra_stream_type"
+        const val EXTRA_HIDE_LOCK_DETAILS = "extra_hide_lock_details"
 
         private val _playbackState = MutableStateFlow(PlaybackState())
         val playbackState: StateFlow<PlaybackState> = _playbackState.asStateFlow()
@@ -309,7 +338,8 @@ class AlarmPlaybackService : Service() {
             context: Context,
             rule: SmsRule,
             sender: String,
-            body: String
+            body: String,
+            hideOnLockScreen: Boolean = true
         ): Intent = Intent(context, AlarmPlaybackService::class.java).apply {
             action = ACTION_START
             putExtra(EXTRA_RULE_NAME, rule.name)
@@ -319,6 +349,7 @@ class AlarmPlaybackService : Service() {
             putExtra(EXTRA_AUDIO_TITLE, rule.audioTitle)
             putExtra(EXTRA_LOOP_AUDIO, rule.loopAudio)
             putExtra(EXTRA_STREAM_TYPE, rule.audioStreamType.name)
+            putExtra(EXTRA_HIDE_LOCK_DETAILS, hideOnLockScreen)
         }
 
         fun createStopIntent(context: Context): Intent =

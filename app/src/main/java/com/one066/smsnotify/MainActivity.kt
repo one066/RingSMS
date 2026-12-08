@@ -148,7 +148,6 @@ private fun SmsNotifyRoot(viewModel: MainViewModel) {
     val requestNeededPermissions = {
         val perms = buildList {
             add(Manifest.permission.RECEIVE_SMS)
-            add(Manifest.permission.READ_SMS)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 add(Manifest.permission.POST_NOTIFICATIONS)
             }
@@ -161,6 +160,7 @@ private fun SmsNotifyRoot(viewModel: MainViewModel) {
     val logs by viewModel.logs.collectAsStateWithLifecycle()
     val isServiceEnabled by viewModel.isServiceEnabled.collectAsStateWithLifecycle()
     val selectedTheme by viewModel.selectedTheme.collectAsStateWithLifecycle()
+    val hideLockScreenDetails by viewModel.hideLockScreenDetails.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -246,12 +246,14 @@ private fun SmsNotifyRoot(viewModel: MainViewModel) {
                 SettingsScreen(
                     channels = channels,
                     selectedTheme = selectedTheme,
+                    hideLockScreenDetails = hideLockScreenDetails,
                     hasSmsPermission = hasSmsPermission,
                     hasNotificationPermission = hasNotificationPermission,
                     diagnosticStats = viewModel.getDiagnosticStats(),
                     onGetDiagnosticLog = viewModel::getDiagnosticLogText,
                     onClearDiagnosticLogs = viewModel::clearDiagnosticLogs,
                     onSelectTheme = viewModel::setSelectedTheme,
+                    onToggleHideLockScreenDetails = viewModel::setHideLockScreenDetails,
                     onRequestPermissions = requestNeededPermissions,
                     onSaveChannel = viewModel::saveChannel,
                     onDeleteChannel = viewModel::deleteChannel,

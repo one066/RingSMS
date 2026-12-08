@@ -194,7 +194,6 @@ class RemoteChannelSender(
             }
 
             client.newCall(requestBuilder.build()).execute().use { response ->
-                val respBody = response.body?.string().orEmpty().take(120)
                 diagnosticLogger.log("Remote", "渠道[${channel.name}] type=${channel.type} code=${response.code}")
                 if (response.isSuccessful) {
                     ChannelDispatchResult(
