@@ -1,0 +1,165 @@
+package com.one066.smsnotify.ui.alarm
+
+import android.app.KeyguardManager
+import android.os.Build
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.one066.smsnotify.service.AlarmPlaybackService
+import com.one066.smsnotify.ui.components.BreathingSonarOrb
+import com.one066.smsnotify.ui.components.GlassDepthCard
+import com.one066.smsnotify.ui.theme.AuroraPalette
+import com.one066.smsnotify.ui.theme.SmsNotifyTheme
+
+class AlarmActivity : ComponentActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        enableLockScreenDisplay()
+
+        val ruleName = intent.getStringExtra(AlarmPlaybackService.EXTRA_RULE_NAME) ?: "短信提醒"
+        val sender = intent.getStringExtra(AlarmPlaybackService.EXTRA_SENDER) ?: ""
+        val body = intent.getStringExtra(AlarmPlaybackService.EXTRA_BODY) ?: ""
+
+        setContent {
+            SmsNotifyTheme(darkTheme = true) {
+                AlarmFullScreenContent(
+                    ruleName = ruleName,
+                    sender = sender,
+                    body = body,
+                    onStop = {
+                        startService(AlarmPlaybackService.createStopIntent(this))
+                        finish()
+                    }
+                )
+            }
+        }
+    }
+
+    private fun enableLockScreenDisplay() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+            getSystemService(KeyguardManager::class.java)?.requestDismissKeyguard(this, null)
+        } else {
+            @Suppress("DEPRECATION")
+            window.addFlags(
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
+                    WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+            )
+        }
+    }
+}
+
+@Composable
+private fun AlarmFullScreenContent(
+    ruleName: String,
+    sender: String,
+    body: String,
+    onStop: () -> Unit
+) {
+    val bgBrush = Brush.verticalGradient(
+        colors = listOf(
+            Color(0xFF0A110B),
+            Color(0xFF1A3A0D),
+            Color(0xFF285C12)
+        )
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(bgBrush)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Spacer(Modifier.height(24.dp))
+
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            BreathingSonarOrb(
+                active = true,
+                color = AuroraPalette.MintGlow,
+                modifier = Modifier.size(132.dp)
+            )
+            Spacer(Modifier.height(24.dp))
+            Text(
+                text = ruleName,
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = Color.White
+            )
+            if (sender.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "来自 $sender",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = AuroraPalette.LimeStart
+                )
+            }
+        }
+
+        GlassDepthCard(
+            containerColor = Color(0xFF121C13).copy(alpha = 0.90f),
+            glowColor = AuroraPalette.LimeStart,
+            elevation = 16.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = body.ifBlank { "命中短信提醒规则" },
+                style = MaterialTheme.typography.bodyLarge,
+                color = Color(0xFFE2E8F0),
+                modifier = Modifier.padding(22.dp)
+            )
+        }
+
+        Button(
+            onClick = onStop,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = AuroraPalette.Coral,
+                contentColor = Color.White
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(60.dp)
+        ) {
+            Icon(Icons.Rounded.Stop, contentDescription = null)
+            Text(
+                text = "  停止响铃",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
