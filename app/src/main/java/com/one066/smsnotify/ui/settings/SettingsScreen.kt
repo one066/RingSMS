@@ -2,6 +2,7 @@ package com.one066.smsnotify.ui.settings
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
@@ -54,6 +55,8 @@ import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
@@ -64,6 +67,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -77,6 +81,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -91,6 +96,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -123,15 +131,46 @@ fun SettingsScreen(
     onTestChannel: (NotificationChannelConfig, (ChannelDispatchResult) -> Unit) -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val powerManager = context.getSystemService(PowerManager::class.java)
-    val ignoringBattery = powerManager?.isIgnoringBatteryOptimizations(context.packageName) ?: false
+    var ignoringBattery by remember {
+        mutableStateOf(powerManager?.isIgnoringBatteryOptimizations(context.packageName) ?: false)
+    }
+    val keepAlivePrefs = remember(context) {
+        context.getSharedPreferences("keep_alive_checklist", Context.MODE_PRIVATE)
+    }
+    var autoStartConfirmed by remember {
+        mutableStateOf(keepAlivePrefs.getBoolean("auto_start_confirmed", false))
+    }
+    var miuiPermConfirmed by remember {
+        mutableStateOf(keepAlivePrefs.getBoolean("miui_perm_confirmed", false))
+    }
+
+    DisposableEffect(lifecycleOwner, powerManager) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                ignoringBattery = powerManager?.isIgnoringBatteryOptimizations(context.packageName) ?: false
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var editingChannel by remember { mutableStateOf<NotificationChannelConfig?>(null) }
     var showThemeGallery by remember { mutableStateOf(false) }
+    var showKeepAliveSheet by remember { mutableStateOf(false) }
     var showLogPreview by remember { mutableStateOf(false) }
     var logStats by remember(diagnosticStats) { mutableStateOf(diagnosticStats) }
+
+    val basePermissionsReady = hasSmsPermission && hasNotificationPermission
+    val keepAliveDoneCount = listOf(
+        basePermissionsReady,
+        ignoringBattery,
+        autoStartConfirmed,
+        miuiPermConfirmed
+    ).count { it }
 
     Box(
         modifier = Modifier
@@ -142,7 +181,7 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 128.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 148.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
@@ -254,36 +293,13 @@ fun SettingsScreen(
             }
 
             item {
-                SettingActionCard(
-                    icon = Icons.Rounded.Security,
-                    title = "短信与通知权限",
-                    subtitle = if (hasSmsPermission && hasNotificationPermission) {
-                        "已授予短信接收与通知权限"
-                    } else {
-                        "缺少关键权限，请点击右侧授权"
-                    },
-                    actionLabel = if (hasSmsPermission && hasNotificationPermission) "已就绪" else "去授权",
-                    onAction = onRequestPermissions
-                )
-            }
-
-            item {
-                SettingActionCard(
-                    icon = Icons.Rounded.BatteryChargingFull,
-                    title = "忽略电池优化",
-                    subtitle = if (ignoringBattery) {
-                        "已允许后台高优先级运行"
-                    } else {
-                        "建议关闭省电限制，防止国产系统杀后台漏接短信"
-                    },
-                    actionLabel = if (ignoringBattery) "已开启" else "去设置",
-                    onAction = {
-                        val intent = Intent(
-                            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                            Uri.parse("package:${context.packageName}")
-                        )
-                        context.startActivity(intent)
-                    }
+                KeepAliveSummaryCard(
+                    basePermissionsReady = basePermissionsReady,
+                    ignoringBattery = ignoringBattery,
+                    autoStartConfirmed = autoStartConfirmed,
+                    miuiPermConfirmed = miuiPermConfirmed,
+                    doneCount = keepAliveDoneCount,
+                    onOpenChecklist = { showKeepAliveSheet = true }
                 )
             }
 
@@ -296,22 +312,7 @@ fun SettingsScreen(
                 DiagnosticLogCard(
                     lineCount = logStats.first,
                     byteSize = logStats.second,
-                    onCopy = {
-                        val text = onGetDiagnosticLog()
-                        if (text.isBlank()) {
-                            scope.launch { snackbarHostState.showSnackbar("当前暂无运行日志") }
-                        } else {
-                            val cm = context.getSystemService(ClipboardManager::class.java)
-                            cm?.setPrimaryClip(ClipData.newPlainText("sms_notify_diagnostics", text))
-                            scope.launch { snackbarHostState.showSnackbar("已复制脱敏运行日志到剪贴板") }
-                        }
-                    },
-                    onPreview = { showLogPreview = true },
-                    onClear = {
-                        onClearDiagnosticLogs()
-                        logStats = 0 to 0L
-                        scope.launch { snackbarHostState.showSnackbar("已清空运行日志") }
-                    }
+                    onOpen = { showLogPreview = true }
                 )
             }
         }
@@ -354,41 +355,59 @@ fun SettingsScreen(
         )
     }
 
+    if (showKeepAliveSheet) {
+        KeepAliveChecklistSheet(
+            basePermissionsReady = basePermissionsReady,
+            ignoringBattery = ignoringBattery,
+            autoStartConfirmed = autoStartConfirmed,
+            miuiPermConfirmed = miuiPermConfirmed,
+            doneCount = keepAliveDoneCount,
+            onRequestPermissions = onRequestPermissions,
+            onRequestIgnoreBattery = {
+                val intent = Intent(
+                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:${context.packageName}")
+                )
+                runCatching { context.startActivity(intent) }
+                    .onFailure { openAppDetailsSettings(context) }
+            },
+            onOpenAutoStart = { openAutoStartSettings(context) },
+            onToggleAutoStartConfirmed = {
+                autoStartConfirmed = !autoStartConfirmed
+                keepAlivePrefs.edit().putBoolean("auto_start_confirmed", autoStartConfirmed).apply()
+            },
+            onOpenMiuiPerm = { openAppPermissionSettings(context) },
+            onToggleMiuiPermConfirmed = {
+                miuiPermConfirmed = !miuiPermConfirmed
+                keepAlivePrefs.edit().putBoolean("miui_perm_confirmed", miuiPermConfirmed).apply()
+            },
+            onDismiss = { showKeepAliveSheet = false }
+        )
+    }
+
     if (showLogPreview) {
-        val logText = remember(showLogPreview) { onGetDiagnosticLog().ifBlank { "暂无运行日志" } }
-        AlertDialog(
-            onDismissRequest = { showLogPreview = false },
-            title = { Text("运行日志预览（已脱敏）") },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(340.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    Text(
-                        text = logText,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
-                    )
+        val logText = remember(showLogPreview, logStats) { onGetDiagnosticLog().ifBlank { "暂无运行日志" } }
+        DiagnosticLogSheet(
+            lineCount = logStats.first,
+            byteSize = logStats.second,
+            logText = logText,
+            onCopy = {
+                if (logText == "暂无运行日志") {
+                    scope.launch { snackbarHostState.showSnackbar("当前暂无运行日志") }
+                } else {
+                    val cm = context.getSystemService(ClipboardManager::class.java)
+                    cm?.setPrimaryClip(ClipData.newPlainText("sms_notify_diagnostics", logText))
+                    showLogPreview = false
+                    scope.launch { snackbarHostState.showSnackbar("已复制脱敏运行日志到剪贴板") }
                 }
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val cm = context.getSystemService(ClipboardManager::class.java)
-                        cm?.setPrimaryClip(ClipData.newPlainText("sms_notify_diagnostics", logText))
-                        showLogPreview = false
-                        scope.launch { snackbarHostState.showSnackbar("已复制运行日志") }
-                    }
-                ) {
-                    Text("复制全部")
-                }
+            onClear = {
+                onClearDiagnosticLogs()
+                logStats = 0 to 0L
+                showLogPreview = false
+                scope.launch { snackbarHostState.showSnackbar("已清空运行日志") }
             },
-            dismissButton = {
-                TextButton(onClick = { showLogPreview = false }) {
-                    Text("关闭")
-                }
-            }
+            onDismiss = { showLogPreview = false }
         )
     }
 }
@@ -986,61 +1005,258 @@ private fun ThemeGallerySheet(
 private fun DiagnosticLogCard(
     lineCount: Int,
     byteSize: Long,
-    onCopy: () -> Unit,
-    onPreview: () -> Unit,
-    onClear: () -> Unit
+    onOpen: () -> Unit
 ) {
     val sizeKb = String.format("%.1f KB", byteSize / 1024.0)
     GlassDepthCard(
         elevation = 6.dp,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                modifier = Modifier.size(38.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Description,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "排障诊断日志",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "已记录 $lineCount 条 · $sizeKb（自动脱敏）",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            FilledTonalButton(onClick = onOpen) {
+                Text("查看")
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DiagnosticLogSheet(
+    lineCount: Int,
+    byteSize: Long,
+    logText: String,
+    onCopy: () -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sizeKb = String.format("%.1f KB", byteSize / 1024.0)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Rounded.Description,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Spacer(Modifier.width(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "排障诊断日志",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold
                     )
                     Text(
-                        text = "已记录 $lineCount 条（$sizeKb）· 最多保留 300 条并自动脱敏号码与密钥",
+                        text = "最多保留 300 条，已自动脱敏号码与密钥",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                StatusPill(
+                    text = "$lineCount 条 · $sizeKb",
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 180.dp, max = 360.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Text(
+                        text = logText,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onClear,
+                    modifier = Modifier.weight(0.9f)
+                ) {
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("清空")
+                }
+                Button(
+                    onClick = onCopy,
+                    modifier = Modifier.weight(1.3f)
+                ) {
+                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("复制全部")
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun KeepAliveSummaryCard(
+    basePermissionsReady: Boolean,
+    ignoringBattery: Boolean,
+    autoStartConfirmed: Boolean,
+    miuiPermConfirmed: Boolean,
+    doneCount: Int,
+    onOpenChecklist: () -> Unit
+) {
+    val allDone = doneCount == 4
+    GlassDepthCard(
+        elevation = 6.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpenChecklist)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (allDone) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                    } else {
+                        MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f)
+                    },
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (allDone) Icons.Rounded.CheckCircle else Icons.Rounded.Security,
+                            contentDescription = null,
+                            tint = if (allDone) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary
+                        )
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "保活自检清单",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        StatusPill(
+                            text = if (allDone) "全部就绪" else "已完成 $doneCount/4",
+                            containerColor = if (allDone) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.tertiaryContainer
+                            },
+                            contentColor = if (allDone) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onTertiaryContainer
+                            }
+                        )
+                    }
+                    Text(
+                        text = if (allDone) {
+                            "后台防杀与短信弹窗权限已配置完成"
+                        } else {
+                            "按向导一步步开启，锁屏或杀后台也能稳收短信"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
+
+            LinearProgressIndicator(
+                progress = { doneCount / 4f },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(999.dp)),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                KeepAliveMiniChip("短信与通知", basePermissionsReady)
+                KeepAliveMiniChip("电池无限制", ignoringBattery)
+                KeepAliveMiniChip("允许自启动", autoStartConfirmed)
+                KeepAliveMiniChip("通知短信与弹窗", miuiPermConfirmed)
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.End
             ) {
-                FilledTonalButton(
-                    onClick = onCopy,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("复制日志")
-                }
-                OutlinedButton(
-                    onClick = onPreview,
-                    modifier = Modifier.weight(0.8f)
-                ) {
-                    Text("查看")
-                }
-                OutlinedButton(
-                    onClick = onClear
-                ) {
-                    Text("清空")
+                FilledTonalButton(onClick = onOpenChecklist) {
+                    Text(if (allDone) "查看自检清单" else "打开保活向导")
                 }
             }
         }
@@ -1048,41 +1264,368 @@ private fun DiagnosticLogCard(
 }
 
 @Composable
-private fun SettingActionCard(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    actionLabel: String,
-    onAction: () -> Unit
+private fun KeepAliveMiniChip(
+    label: String,
+    done: Boolean
 ) {
-    GlassDepthCard(
-        elevation = 6.dp,
-        modifier = Modifier.fillMaxWidth()
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = if (done) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+        }
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Icon(
-                imageVector = icon,
+                imageVector = if (done) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
+                modifier = Modifier.size(14.dp),
+                tint = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (done) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = if (done) FontWeight.SemiBold else FontWeight.Normal
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun KeepAliveChecklistSheet(
+    basePermissionsReady: Boolean,
+    ignoringBattery: Boolean,
+    autoStartConfirmed: Boolean,
+    miuiPermConfirmed: Boolean,
+    doneCount: Int,
+    onRequestPermissions: () -> Unit,
+    onRequestIgnoreBattery: () -> Unit,
+    onOpenAutoStart: () -> Unit,
+    onToggleAutoStartConfirmed: () -> Unit,
+    onOpenMiuiPerm: () -> Unit,
+    onToggleMiuiPermConfirmed: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val nextPendingStep = when {
+        !basePermissionsReady -> 1
+        !ignoringBattery -> 2
+        !autoStartConfirmed -> 3
+        !miuiPermConfirmed -> 4
+        else -> 0
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        dragHandle = { BottomSheetDefaults.DragHandle() }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 20.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "后台保活自检向导",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = "按顺序开启这 4 项，锁屏或划掉后台也能稳收短信",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                StatusPill(
+                    text = "$doneCount / 4",
+                    containerColor = if (doneCount == 4) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.tertiaryContainer
+                    },
+                    contentColor = if (doneCount == 4) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onTertiaryContainer
+                    }
                 )
             }
-            Spacer(Modifier.width(8.dp))
-            FilledTonalButton(onClick = onAction) {
-                Text(actionLabel)
+
+            LinearProgressIndicator(
+                progress = { doneCount / 4f },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(999.dp)),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+
+            KeepAliveStepCard(
+                step = 1,
+                icon = Icons.Rounded.Security,
+                title = "短信与通知权限",
+                description = "系统可自动检测。用于接收短信广播并弹出强提醒通知。",
+                done = basePermissionsReady,
+                highlighted = nextPendingStep == 1,
+                autoDetected = true,
+                primaryActionLabel = if (basePermissionsReady) "已就绪" else "去授权",
+                onPrimaryAction = onRequestPermissions
+            )
+
+            KeepAliveStepCard(
+                step = 2,
+                icon = Icons.Rounded.BatteryChargingFull,
+                title = "忽略电池优化（无限制）",
+                description = "系统可自动检测。弹窗点击「允许」，或在省电策略中选「无限制」。",
+                done = ignoringBattery,
+                highlighted = nextPendingStep == 2,
+                autoDetected = true,
+                primaryActionLabel = if (ignoringBattery) "已开启" else "去开启",
+                onPrimaryAction = onRequestIgnoreBattery
+            )
+
+            KeepAliveStepCard(
+                step = 3,
+                icon = Icons.Rounded.PowerSettingsNew,
+                title = "允许自启动（必开）",
+                description = "将直达本应用的「应用信息」页，直接打开里面的「自启动」开关即可（不用去总表里翻）。",
+                done = autoStartConfirmed,
+                highlighted = nextPendingStep == 3,
+                autoDetected = false,
+                primaryActionLabel = "打开应用信息",
+                onPrimaryAction = onOpenAutoStart,
+                manualConfirmed = autoStartConfirmed,
+                onToggleManualConfirm = onToggleAutoStartConfirmed
+            )
+
+            KeepAliveStepCard(
+                step = 4,
+                icon = Icons.Rounded.PhoneAndroid,
+                title = "通知类短信与锁屏弹窗",
+                description = "小米/澎湃默认拦截验证码和通知短信。进入权限页后，只需开启下方这 3 项：",
+                keywords = listOf("通知类短信", "锁屏显示", "后台弹出界面"),
+                done = miuiPermConfirmed,
+                highlighted = nextPendingStep == 4,
+                autoDetected = false,
+                primaryActionLabel = "去设置",
+                onPrimaryAction = onOpenMiuiPerm,
+                manualConfirmed = miuiPermConfirmed,
+                onToggleManualConfirm = onToggleMiuiPermConfirmed
+            )
+
+            Spacer(Modifier.height(4.dp))
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (doneCount == 4) "全部完成" else "先这样，稍后继续")
             }
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun KeepAliveStepCard(
+    step: Int,
+    icon: ImageVector,
+    title: String,
+    description: String,
+    done: Boolean,
+    highlighted: Boolean,
+    autoDetected: Boolean,
+    primaryActionLabel: String,
+    onPrimaryAction: () -> Unit,
+    keywords: List<String> = emptyList(),
+    manualConfirmed: Boolean = false,
+    onToggleManualConfirm: (() -> Unit)? = null
+) {
+    val borderColor = when {
+        highlighted -> MaterialTheme.colorScheme.primary
+        done -> MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+    }
+    val containerColor = when {
+        highlighted -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+        done -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+        else -> MaterialTheme.colorScheme.surface
+    }
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = containerColor,
+        border = BorderStroke(if (highlighted) 1.5.dp else 1.dp, borderColor),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (done) {
+                        MaterialTheme.colorScheme.primary
+                    } else if (highlighted) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    },
+                    modifier = Modifier.size(30.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (done) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        } else {
+                            Text(
+                                text = step.toString(),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (done || highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                if (autoDetected) {
+                    StatusPill(
+                        text = if (done) "已开启" else "待开启",
+                        containerColor = if (done) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        },
+                        contentColor = if (done) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
+            }
+
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            if (keywords.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    keywords.forEach { keyword ->
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer
+                        ) {
+                            Text(
+                                text = keyword,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (!autoDetected && onToggleManualConfirm != null) {
+                    OutlinedButton(
+                        onClick = onToggleManualConfirm,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(if (manualConfirmed) "已确认开启 ✓" else "我已开启")
+                    }
+                }
+                if (autoDetected && done) {
+                    Spacer(Modifier.weight(1f))
+                } else {
+                    FilledTonalButton(
+                        onClick = onPrimaryAction,
+                        modifier = if (!autoDetected) Modifier.weight(1f) else Modifier.fillMaxWidth()
+                    ) {
+                        Text(primaryActionLabel)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun openAutoStartSettings(context: android.content.Context) {
+    // 澎湃 OS 全局自启动总表会隐藏调试/非商店应用，直接跳转本应用「应用信息」页即可看到自启动开关
+    openAppDetailsSettings(context)
+}
+
+private fun openAppPermissionSettings(context: android.content.Context) {
+    val miuiPermIntent = Intent("miui.intent.action.APP_PERM_EDITOR").apply {
+        setClassName(
+            "com.miui.securitycenter",
+            "com.miui.permcenter.permissions.PermissionsEditorActivity"
+        )
+        putExtra("extra_pkgname", context.packageName)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching {
+        context.startActivity(miuiPermIntent)
+    }.onFailure {
+        openAppDetailsSettings(context)
+    }
+}
+
+private fun openAppDetailsSettings(context: android.content.Context) {
+    val detailsIntent = Intent(
+        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        Uri.parse("package:${context.packageName}")
+    ).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(detailsIntent) }
 }
