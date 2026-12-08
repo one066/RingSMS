@@ -58,6 +58,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         initialValue = AppThemePreset.FRESH
     )
 
+    val hideLockScreenDetails: StateFlow<Boolean> = settingsStore.hideLockScreenDetails.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true
+    )
+
     val playbackState: StateFlow<PlaybackState> = AlarmPlaybackService.playbackState
 
     fun setServiceEnabled(enabled: Boolean) {
@@ -69,6 +75,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setSelectedTheme(preset: AppThemePreset) {
         viewModelScope.launch {
             settingsStore.setSelectedTheme(preset)
+        }
+    }
+
+    fun setHideLockScreenDetails(hide: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setHideLockScreenDetails(hide)
         }
     }
 

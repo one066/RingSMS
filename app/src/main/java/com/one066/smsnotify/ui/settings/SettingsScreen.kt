@@ -118,12 +118,14 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     channels: List<NotificationChannelConfig>,
     selectedTheme: AppThemePreset,
+    hideLockScreenDetails: Boolean,
     hasSmsPermission: Boolean,
     hasNotificationPermission: Boolean,
     diagnosticStats: Pair<Int, Long>,
     onGetDiagnosticLog: () -> String,
     onClearDiagnosticLogs: () -> Unit,
     onSelectTheme: (AppThemePreset) -> Unit,
+    onToggleHideLockScreenDetails: (Boolean) -> Unit,
     onRequestPermissions: () -> Unit,
     onSaveChannel: (NotificationChannelConfig) -> Unit,
     onDeleteChannel: (NotificationChannelConfig) -> Unit,
@@ -300,6 +302,13 @@ fun SettingsScreen(
                     miuiPermConfirmed = miuiPermConfirmed,
                     doneCount = keepAliveDoneCount,
                     onOpenChecklist = { showKeepAliveSheet = true }
+                )
+            }
+
+            item {
+                LockScreenPrivacyCard(
+                    hideDetails = hideLockScreenDetails,
+                    onToggle = onToggleHideLockScreenDetails
                 )
             }
 
@@ -997,6 +1006,63 @@ private fun ThemeGallerySheet(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LockScreenPrivacyCard(
+    hideDetails: Boolean,
+    onToggle: (Boolean) -> Unit
+) {
+    GlassDepthCard(
+        elevation = 6.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onToggle(!hideDetails) }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                modifier = Modifier.size(38.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Security,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "锁屏隐藏短信详情",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = if (hideDetails) {
+                        "锁屏响铃与通知仅显示规则名称，解锁后查看详情"
+                    } else {
+                        "锁屏直接展示提醒内容（无模板时显示原短信）"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Switch(
+                checked = hideDetails,
+                onCheckedChange = onToggle
+            )
         }
     }
 }

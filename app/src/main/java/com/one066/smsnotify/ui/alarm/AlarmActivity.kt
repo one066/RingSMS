@@ -46,8 +46,13 @@ class AlarmActivity : ComponentActivity() {
         enableLockScreenDisplay()
 
         val ruleName = intent.getStringExtra(AlarmPlaybackService.EXTRA_RULE_NAME) ?: "短信提醒"
-        val sender = intent.getStringExtra(AlarmPlaybackService.EXTRA_SENDER) ?: ""
-        val body = intent.getStringExtra(AlarmPlaybackService.EXTRA_BODY) ?: ""
+        val rawSender = intent.getStringExtra(AlarmPlaybackService.EXTRA_SENDER) ?: ""
+        val rawBody = intent.getStringExtra(AlarmPlaybackService.EXTRA_BODY) ?: ""
+        val hideOnLockScreen = intent.getBooleanExtra(AlarmPlaybackService.EXTRA_HIDE_LOCK_DETAILS, true)
+        val isLocked = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
+        val shouldMask = hideOnLockScreen && isLocked
+        val sender = if (shouldMask) "" else rawSender
+        val body = if (shouldMask) "已开启锁屏隐私保护，请解锁后在「记录」中查看短信详情" else rawBody
 
         setContent {
             SmsNotifyTheme(darkTheme = true) {
